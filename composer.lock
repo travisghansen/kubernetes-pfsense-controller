@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "74bdac60f9420671df2dd37afa765038",
+    "content-hash": "21fd9af3eefe11e01f73a2c97e166e6a",
     "packages": [
         {
             "name": "brick/math",
@@ -1611,16 +1611,16 @@
         },
         {
             "name": "travisghansen/kubernetes-controller-php",
-            "version": "v0.1.17",
+            "version": "v0.1.18",
             "source": {
                 "type": "git",
                 "url": "https://github.com/travisghansen/kubernetes-controller-php.git",
-                "reference": "a1d07398002558759c0d5e17804432c4af9efb79"
+                "reference": "c9805e9bb053b21ce0d595610c9ea14fd8005659"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/travisghansen/kubernetes-controller-php/zipball/a1d07398002558759c0d5e17804432c4af9efb79",
-                "reference": "a1d07398002558759c0d5e17804432c4af9efb79",
+                "url": "https://api.github.com/repos/travisghansen/kubernetes-controller-php/zipball/c9805e9bb053b21ce0d595610c9ea14fd8005659",
+                "reference": "c9805e9bb053b21ce0d595610c9ea14fd8005659",
                 "shasum": ""
             },
             "require": {
@@ -1659,10 +1659,10 @@
             ],
             "support": {
                 "issues": "https://github.com/travisghansen/kubernetes-controller-php/issues",
-                "source": "https://github.com/travisghansen/kubernetes-controller-php/tree/v0.1.17"
+                "source": "https://github.com/travisghansen/kubernetes-controller-php/tree/v0.1.18"
             },
-            "time": "2026-12-16T17:28:53+00:00",
-            "published-time": "2026-12-16T17:28:58+00:00"
+            "time": "2026-12-16T22:09:37+00:00",
+            "published-time": "2026-12-16T22:09:42+00:00"
         },
         {
             "name": "vlucas/phpdotenv",

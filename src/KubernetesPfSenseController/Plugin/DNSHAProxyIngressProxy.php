@@ -43,10 +43,6 @@ class DNSHAProxyIngressProxy extends PfSenseAbstract
             $ingressResourcePath = '/apis/extensions/v1beta1/ingresses';
         }
 
-        $storeNamespace = $controller->getStoreNamespace();
-        $storeName = $controller->getStoreName();
-        $configMapResourceWatchPath = "/api/v1/watch/namespaces/{$storeNamespace}/configmaps/{$storeName}";
-
         // initial load of ingresses and watch for changes
         $options = [
             'trigger' => false,
@@ -54,13 +50,7 @@ class DNSHAProxyIngressProxy extends PfSenseAbstract
         ];
         $this->listAndWatch('ingresses', $ingressResourcePath, [], $this->getWatchCallback('ingresses', $options));
 
-        $this->state['controller_store'] = [];
-        $options = [
-            'trigger' => false,
-            'log' => true
-        ];
-        $watch = $controller->getKubernetesClient()->createWatch($configMapResourceWatchPath, [], $this->getWatchCallback('controller_store', $options));
-        $this->addWatch($watch);
+        // NOTE: changes made by haproxy-ingress-proxy are detected in preReadWatches() (hash of its store)
 
         $this->generateHash();
         $this->delayedAction();

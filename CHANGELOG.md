@@ -1,3 +1,12 @@
+# v0.6.1
+
+Released 2026-12-16
+
+- `travisghansen/kubernetes-controller-php` `0.1.18` (the store `ConfigMap` is tracked with a list + watch, like the
+  config `ConfigMap`)
+- `pfsense-dns-haproxy-ingress-proxy` no longer watches the controller store `ConfigMap` itself (it was unused, changes
+  made by `haproxy-ingress-proxy` are detected through its store data; the store `ADDED` / `MODIFIED` log lines are gone)
+
 # v0.6.0
 
 Released 2026-12-16
