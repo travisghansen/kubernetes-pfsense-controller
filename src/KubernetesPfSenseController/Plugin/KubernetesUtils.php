@@ -204,7 +204,42 @@ class KubernetesUtils
      */
     public static function getIngressIp($ingress)
     {
-        return $ingress['status']['loadBalancer']['ingress'][0]['ip'];
+        return $ingress['status']['loadBalancer']['ingress'][0]['ip'] ?? null;
+    }
+
+    /**
+     * Get all IP addresses of a resource with a loadBalancer status (service, ingress)
+     *
+     * Returned list is de-duplicated and sorted (IPv4 before IPv6, numerically) to be stable regardless of the order
+     * reported in the status
+     *
+     * @param $resource
+     * @return string[]
+     */
+    public static function getLoadBalancerIps($resource)
+    {
+        $lbIngresses = $resource['status']['loadBalancer']['ingress'] ?? [];
+        if (!is_array($lbIngresses)) {
+            return [];
+        }
+
+        $ips = [];
+        foreach ($lbIngresses as $lbIngress) {
+            $ip = $lbIngress['ip'] ?? null;
+            if (!empty($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+                $ips[] = $ip;
+            }
+        }
+
+        $ips = array_values(array_unique($ips));
+        usort($ips, function ($a, $b) {
+            $a = inet_pton($a);
+            $b = inet_pton($b);
+
+            return [strlen($a), $a] <=> [strlen($b), $b];
+        });
+
+        return $ips;
     }
 
     /**

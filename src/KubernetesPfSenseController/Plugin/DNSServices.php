@@ -26,27 +26,16 @@ class DNSServices extends PfSenseAbstract
      */
     public function init()
     {
-        $controller = $this->getController();
         $pluginConfig = $this->getConfig();
         $serviceLabelSelector = $pluginConfig['serviceLabelSelector'] ?? null;
         $serviceFieldSelector = $pluginConfig['serviceFieldSelector'] ?? null;
 
-        // initial load of services
+        // initial load of services and watch for changes
         $params = [
             'labelSelector' => $serviceLabelSelector,
             'fieldSelector' => $serviceFieldSelector,
         ];
-        $services = $controller->getKubernetesClient()->createList('/api/v1/services', $params)->get();
-        $this->state['resources'] = $services['items'];
-
-        // watch for service changes
-        $params = [
-            'labelSelector' => $serviceLabelSelector,
-            'fieldSelector' => $serviceFieldSelector,
-            'resourceVersion' => $services['metadata']['resourceVersion'],
-        ];
-        $watch = $controller->getKubernetesClient()->createWatch('/api/v1/watch/services', $params, $this->getWatchCallback('resources', ['log' => true]));
-        $this->addWatch($watch);
+        $this->listAndWatch('resources', '/api/v1/services', $params, $this->getWatchCallback('resources', ['log' => true]));
         $this->delayedAction();
     }
 
@@ -93,7 +82,7 @@ class DNSServices extends PfSenseAbstract
             return;
         }
         $hostNames = KubernetesUtils::getServiceHostname($service);
-        $ip = KubernetesUtils::getServiceIp($service);
+        $ip = $this->getResourceHostIp($service);
         foreach ($hostNames as $hostName) {
             $resourceHosts[$hostName] = [
                 'ip' => $ip,
@@ -121,7 +110,7 @@ class DNSServices extends PfSenseAbstract
         }
 
         // ignore non provisioned services
-        $ip = KubernetesUtils::getServiceIp($service);
+        $ip = $this->getResourceHostIp($service);
         if (empty($ip)) {
             return false;
         }

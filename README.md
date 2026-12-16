@@ -157,6 +157,9 @@ create the DNS entry in unbound/dnsmasq.  Note that to actually get  an IP on th
         serviceLabelSelector:
         serviceFieldSelector:
         #allowedHostRegex: "/.*/"
+        # use all ips of the loadBalancer status (ie: dual-stack) instead of only the first
+        # unbound only, dnsmasq always uses a single ip (requires a pfSense version supporting comma-separated ips)
+        #multipleIps: false
         dnsBackends:
           dnsmasq:
             enabled: true
@@ -168,6 +171,14 @@ create the DNS entry in unbound/dnsmasq.  Note that to actually get  an IP on th
 `pfsense-dns-ingresses` watches ingresses and automatically creates DNS entries in unbound/dnsmasq. This requires proper
 support from the ingress controller to set IPs on the ingress resources.
 
+> **BREAKING (v0.6.0):** `ingressLabelSelector` / `ingressFieldSelector` are now honored. Previous versions ignored
+> them (the plugin read `serviceLabelSelector` / `serviceFieldSelector` from its own config block instead) and watched
+> all ingresses. If you have set `ingressLabelSelector` / `ingressFieldSelector`, ingresses which do not match will no
+> longer be watched and their DNS entries will be **removed** on upgrade. `serviceLabelSelector` /
+> `serviceFieldSelector` in the `pfsense-dns-ingresses` block are no longer read, move any values to the `ingress*`
+> settings. Note that field selectors only support fields (ie: `metadata.name`, `metadata.namespace`), not labels or
+> annotations.
+
 ```yaml
       pfsense-dns-ingresses:
         enabled: true
@@ -178,6 +189,9 @@ support from the ingress controller to set IPs on the ingress resources.
         # if defaultEnabled is false, you can enable specific ingresses by setting the annotation to true
         defaultEnabled: true
         #allowedHostRegex: "/.*/"
+        # use all ips of the loadBalancer status (ie: dual-stack) instead of only the first
+        # unbound only, dnsmasq always uses a single ip (requires a pfSense version supporting comma-separated ips)
+        #multipleIps: false
         dnsBackends:
           dnsmasq:
             enabled: true

@@ -7,8 +7,15 @@ namespace KubernetesPfSenseController\XmlRpc;
  * Class Client
  * @package KubernetesPfSenseController\XmlRpc
  */
-class Client extends \Laminas\XmlRpc\Client
+class Client
 {
+    /**
+     * underlying xmlrpc client (final in laminas-xmlrpc 3.x so it is wrapped instead of extended)
+     *
+     * @var \Laminas\XmlRpc\Client
+     */
+    private $client;
+
     /**
      * pfSense version data
      *
@@ -18,6 +25,25 @@ class Client extends \Laminas\XmlRpc\Client
 
     private $pfSenseHostFirmwareVersionRefreshTime = 0;
     private $pfSenseHostFirmwareVersionRefreshInterval = 300;
+
+    public function __construct(
+        string $serverAddress,
+        \Psr\Http\Client\ClientInterface $httpClient,
+        \Psr\Http\Message\RequestFactoryInterface $requestFactory,
+        \Psr\Http\Message\StreamFactoryInterface $streamFactory
+    ) {
+        $this->client = new \Laminas\XmlRpc\Client($serverAddress, $httpClient, $requestFactory, $streamFactory);
+    }
+
+    /**
+     * underlying laminas xmlrpc client
+     *
+     * @return \Laminas\XmlRpc\Client
+     */
+    public function getXmlRpcClient()
+    {
+        return $this->client;
+    }
 
     public function updatePfSenseVersionInfo()
     {
@@ -54,27 +80,21 @@ class Client extends \Laminas\XmlRpc\Client
         return explode('.', $version)[2];
     }
 
-    public function call($method, $params = [])
+    public function call($method, $params = []): mixed
     {
-        $value = parent::call($method, $params);
+        try {
+            return $this->client->call($method, $params);
+        } finally {
+            if (getenv('PFSENSE_DEBUG')) {
+                $req = $this->client->getLastRequest();
+                $res = $this->client->getLastResponse();
 
-        if (getenv('PFSENSE_DEBUG')) {
-            $req = $this->getHttpClient()->getRequest();
-            $res = $this->getHttpClient()->getResponse();
-
-            $resContent = 'HTTP/'.$res->getVersion().' '.$res->getStatusCode().' '.$res->getReasonPhrase();
-            $resContent .= "\n";
-            $resContent .= $res->getHeaders()->toString();
-            $resContent .= "\n";
-            $resContent .= $res->getBody();
-
-            $this->log('###################### START XMLRPC LOG ##########################');
-            echo $req.PHP_EOL.PHP_EOL.$resContent;
-            echo "\n";
-            $this->log('######################## END XMLRPC LOG ##########################');
+                $this->log('###################### START XMLRPC LOG ##########################');
+                echo ($req ? $req->saveXml() : '').PHP_EOL.PHP_EOL.($res ? $res->saveXml() : '');
+                echo "\n";
+                $this->log('######################## END XMLRPC LOG ##########################');
+            }
         }
-
-        return $value;
     }
 
     public function log($message)

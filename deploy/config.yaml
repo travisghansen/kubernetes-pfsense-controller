@@ -48,6 +48,9 @@ data:
         serviceLabelSelector:
         serviceFieldSelector:
         #allowedHostRegex: "/.*/"
+        # use all ips of the loadBalancer status (ie: dual-stack) instead of only the first
+        # unbound only, dnsmasq always uses a single ip (requires a pfSense version supporting comma-separated ips)
+        #multipleIps: false
         dnsBackends:
           dnsmasq:
             enabled: true
@@ -62,6 +65,9 @@ data:
         # if defaultEnabled is false, you can enable specific ingresses by setting the annotation to true
         defaultEnabled: true
         #allowedHostRegex: "/.*/"
+        # use all ips of the loadBalancer status (ie: dual-stack) instead of only the first
+        # unbound only, dnsmasq always uses a single ip (requires a pfSense version supporting comma-separated ips)
+        #multipleIps: false
         dnsBackends:
           dnsmasq:
             enabled: true

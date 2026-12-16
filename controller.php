@@ -8,19 +8,9 @@ ini_set('display_errors', 0);
 require_once 'vendor/autoload.php';
 
 // environment variable processing
-if (file_exists(__DIR__.DIRECTORY_SEPARATOR.'.env')) {
-    $dotenv = new Dotenv\Dotenv(__DIR__);
-} else {
-    $file = tempnam(sys_get_temp_dir(), 'pfsense-controller');
-    register_shutdown_function(function () use ($file) {
-        if (file_exists($file)) {
-            unlink($file);
-        }
-    });
-
-    $dotenv = new Dotenv\Dotenv(dirname($file), basename($file));
-}
-$dotenv->load();
+// unsafe repository so values are available via getenv() (existing env vars are not overwritten)
+$dotenv = Dotenv\Dotenv::createUnsafeImmutable(__DIR__);
+$dotenv->safeLoad();
 $dotenv->required(['PFSENSE_URL', 'PFSENSE_PASSWORD'])->notEmpty();
 
 $pfSenseUsername = (getenv('PFSENSE_USERNAME')) ? getenv('PFSENSE_USERNAME') : 'admin';
@@ -35,31 +25,48 @@ if (getenv('KUBERNETES_SERVICE_HOST')) {
 $kubernetesClient = new KubernetesClient\Client($config);
 
 // pfSense client
-$pfSenseClient = new \KubernetesPfSenseController\XmlRpc\Client(getenv('PFSENSE_URL').'/xmlrpc.php');
-$pfSenseClient->getHttpClient()->setAuth($pfSenseUsername, getenv('PFSENSE_PASSWORD'));
-$httpOptions = [];
+// https://docs.guzzlephp.org/en/stable/request-options.html
+$httpOptions = [
+    'auth' => [$pfSenseUsername, getenv('PFSENSE_PASSWORD')],
+    'connect_timeout' => 10,
+    'timeout' => 120,
+    'http_errors' => false,
+];
+
+$logHttpOptions = [];
 if ($pfSenseInsecure) {
-    $httpOptions = array_merge($httpOptions, ['sslverifypeer' => false, 'sslallowselfsigned' => true, 'sslverifypeername' => false]);
+    $httpOptions['verify'] = false;
+    $logHttpOptions['verify'] = false;
 }
 
+// guzzle uses CURLOPT_CAPATH when verify is a directory and CURLOPT_CAINFO when it is a file
 if (getenv('PFSENSE_SSLCAPATH')) {
-    $httpOptions = array_merge($httpOptions, ['sslcapath' => getenv('PFSENSE_SSLCAPATH')]);
+    $httpOptions['verify'] = getenv('PFSENSE_SSLCAPATH');
+    $logHttpOptions['verify'] = $httpOptions['verify'];
 }
 
 if (getenv('PFSENSE_SSLCAFILE')) {
-    $httpOptions = array_merge($httpOptions, ['sslcafile' => getenv('PFSENSE_SSLCAFILE')]);
+    $httpOptions['verify'] = getenv('PFSENSE_SSLCAFILE');
+    $logHttpOptions['verify'] = $httpOptions['verify'];
 }
 
 if (getenv('PFSENSE_HTTPKEEPALIVE')) {
-    $httpOptions = array_merge($httpOptions, ['keepalive' => true]);
+    $logHttpOptions['keepalive'] = true;
+} else {
+    $httpOptions['headers'] = ['Connection' => 'close'];
 }
 
-// https://docs.laminas.dev/laminas-http/client/intro/#configuration
-// https://docs.laminas.dev/laminas-http/client/adapters/
-if (count($httpOptions) > 0) {
-    echo 'setting http client options: ' . json_encode($httpOptions)."\n";
-    $pfSenseClient->getHttpClient()->setOptions($httpOptions);
+if (count($logHttpOptions) > 0) {
+    echo 'setting http client options: ' . json_encode($logHttpOptions)."\n";
 }
+
+$httpFactory = new GuzzleHttp\Psr7\HttpFactory();
+$pfSenseClient = new \KubernetesPfSenseController\XmlRpc\Client(
+    getenv('PFSENSE_URL').'/xmlrpc.php',
+    new GuzzleHttp\Client($httpOptions),
+    $httpFactory,
+    $httpFactory
+);
 
 // setup controller
 if (getenv('CONTROLLER_NAME')) {
@@ -83,6 +90,12 @@ $options = [
     //'storeName' => $controllerName.'-controller-store',
 ];
 
+// behavior when a plugin fails to initialize (ie: invalid selector, forbidden): retry (default), exit or throw
+$options['pluginInitFailureMode'] = getenv('CONTROLLER_PLUGIN_INIT_FAILURE_MODE') ? strtolower(getenv('CONTROLLER_PLUGIN_INIT_FAILURE_MODE')) : 'retry';
+
+// behavior when updating pfSense fails (ie: unreachable, authentication failure): throw (default) or retry
+$options['actionFailureMode'] = getenv('CONTROLLER_ACTION_FAILURE_MODE') ? strtolower(getenv('CONTROLLER_ACTION_FAILURE_MODE')) : 'throw';
+
 // expose the above
 
 $controller = new KubernetesPfSenseController\Controller($controllerName, $kubernetesClient, $options);
@@ -92,7 +105,24 @@ $kubernetesClient = $controller->getKubernetesClient();
 $controller->setRegistryItem('pfSenseClient', $pfSenseClient);
 
 // register kubernetes version info
-$kubernetesVersionInfo = $kubernetesClient->request("/version");
+// NOTE: plugins select api paths based on the version, never continue without it
+$kubernetesVersionAttempt = 0;
+while (true) {
+    $kubernetesVersionAttempt++;
+    try {
+        $kubernetesVersionInfo = $kubernetesClient->request("/version");
+        if (is_array($kubernetesVersionInfo) && !empty($kubernetesVersionInfo['major']) && isset($kubernetesVersionInfo['minor']) && $kubernetesVersionInfo['minor'] !== '') {
+            break;
+        }
+        $kubernetesVersionError = is_array($kubernetesVersionInfo) ? ($kubernetesVersionInfo['message'] ?? 'invalid response') : 'invalid response';
+    } catch (\Throwable $e) {
+        $kubernetesVersionError = $e->getMessage();
+    }
+
+    $kubernetesVersionDelay = min(5 * (2 ** min($kubernetesVersionAttempt - 1, 10)), 60);
+    $controller->log("failed to get kubernetes version: {$kubernetesVersionError}, retrying in {$kubernetesVersionDelay}s");
+    sleep($kubernetesVersionDelay);
+}
 $controller->setRegistryItem('kubernetesVersionInfo', $kubernetesVersionInfo);
 
 // plugins

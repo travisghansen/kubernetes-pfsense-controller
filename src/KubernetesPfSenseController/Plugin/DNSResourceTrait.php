@@ -69,10 +69,16 @@ trait DNSResourceTrait
 
             if ($dnsmasqEnabled) {
                 $dnsmasqConfig = PfSenseConfigBlock::getRootConfigBlock($this->getController()->getRegistryItem('pfSenseClient'), 'dnsmasq');
+                // an empty section is returned as an empty string
+                if (!is_array($dnsmasqConfig->data)) {
+                    $dnsmasqConfig->data = [];
+                }
                 if (!isset($dnsmasqConfig->data['hosts']) || !is_array($dnsmasqConfig->data['hosts'])) {
                     $dnsmasqConfig->data['hosts'] = [];
                 }
                 foreach ($hosts as $host) {
+                    // dnsmasq host overrides support a single ip only
+                    $host['ip'] = explode(',', $host['ip'], 2)[0];
                     Utils::putListItemMultiKey($dnsmasqConfig->data['hosts'], $host, ['host', 'domain']);
                 }
 
@@ -87,6 +93,10 @@ trait DNSResourceTrait
 
             if ($unboundEnabled) {
                 $unboundConfig = PfSenseConfigBlock::getRootConfigBlock($this->getController()->getRegistryItem('pfSenseClient'), 'unbound');
+                // an empty section is returned as an empty string
+                if (!is_array($unboundConfig->data)) {
+                    $unboundConfig->data = [];
+                }
                 if (!isset($unboundConfig->data['hosts']) || !is_array($unboundConfig->data['hosts'])) {
                     $unboundConfig->data['hosts'] = [];
                 }
@@ -125,6 +135,37 @@ trait DNSResourceTrait
             $this->log('failed update/reload: '.$e->getMessage().' ('.$e->getCode().')');
             return false;
         }
+    }
+
+    /**
+     * Get the ip value to use for the dns entries of a resource
+     *
+     * By default the first ip reported in the loadBalancer status is used, with multipleIps enabled all ips are used
+     * as a comma-separated (sorted) list (unbound only, dnsmasq uses the first ip of the list)
+     *
+     * @param $resource
+     * @return string|null
+     */
+    protected function getResourceHostIp($resource)
+    {
+        $pluginConfig = $this->getConfig();
+        $multipleIps = filter_var($pluginConfig['multipleIps'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if ($multipleIps) {
+            $ips = KubernetesUtils::getLoadBalancerIps($resource);
+            if (empty($ips)) {
+                return null;
+            }
+
+            return implode(',', $ips);
+        }
+
+        $ip = $resource['status']['loadBalancer']['ingress'][0]['ip'] ?? null;
+        if (empty($ip)) {
+            return null;
+        }
+
+        return $ip;
     }
 
     /**

@@ -29,39 +29,26 @@ class DNSIngresses extends PfSenseAbstract
     {
         $controller = $this->getController();
         $pluginConfig = $this->getConfig();
-        $ingressLabelSelector = $pluginConfig['serviceLabelSelector'] ?? null;
-        $ingressFieldSelector = $pluginConfig['serviceFieldSelector'] ?? null;
+        $ingressLabelSelector = $pluginConfig['ingressLabelSelector'] ?? null;
+        $ingressFieldSelector = $pluginConfig['ingressFieldSelector'] ?? null;
 
         // 1.20 will kill the old version
         // https://kubernetes.io/blog/2019/07/18/api-deprecations-in-1-16/
         $kubernetesMajorMinor = $controller->getKubernetesVersionMajorMinor();
         if (\Composer\Semver\Comparator::greaterThanOrEqualTo($kubernetesMajorMinor, '1.19')) {
             $ingressResourcePath = '/apis/networking.k8s.io/v1/ingresses';
-            $ingressResourceWatchPath = '/apis/networking.k8s.io/v1/watch/ingresses';
         } elseif (\Composer\Semver\Comparator::greaterThanOrEqualTo($kubernetesMajorMinor, '1.14')) {
             $ingressResourcePath = '/apis/networking.k8s.io/v1beta1/ingresses';
-            $ingressResourceWatchPath = '/apis/networking.k8s.io/v1beta1/watch/ingresses';
         } else {
             $ingressResourcePath = '/apis/extensions/v1beta1/ingresses';
-            $ingressResourceWatchPath = '/apis/extensions/v1beta1/watch/ingresses';
         }
 
-        // initial load of ingresses
+        // initial load of ingresses and watch for changes
         $params = [
             'labelSelector' => $ingressLabelSelector,
             'fieldSelector' => $ingressFieldSelector,
         ];
-        $ingresses = $controller->getKubernetesClient()->createList($ingressResourcePath, $params)->get();
-        $this->state['resources'] = $ingresses['items'];
-
-        // watch for ingress changes
-        $params = [
-            'labelSelector' => $ingressLabelSelector,
-            'fieldSelector' => $ingressFieldSelector,
-            'resourceVersion' => $ingresses['metadata']['resourceVersion'],
-        ];
-        $watch = $controller->getKubernetesClient()->createWatch($ingressResourceWatchPath, $params, $this->getWatchCallback('resources', ['log' => true]));
-        $this->addWatch($watch);
+        $this->listAndWatch('resources', $ingressResourcePath, $params, $this->getWatchCallback('resources', ['log' => true]));
         $this->delayedAction();
     }
 
@@ -126,7 +113,7 @@ class DNSIngresses extends PfSenseAbstract
             return;
         }
 
-        $ip = KubernetesUtils::getIngressIp($ingress);
+        $ip = $this->getResourceHostIp($ingress);
         if (empty($ip)) {
             return;
         }

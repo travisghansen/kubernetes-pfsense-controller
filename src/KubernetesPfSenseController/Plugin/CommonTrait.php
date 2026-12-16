@@ -13,14 +13,44 @@ use KubernetesClient\Client;
 trait CommonTrait
 {
     /**
+     * Initial list into state followed by a watch keeping it up to date (see \KubernetesClient\ListWatch)
+     *
+     * - a failed list (ie: invalid selector, forbidden, api unavailable) throws, it is never treated as an empty one
+     *   (plugins would remove everything they manage)
+     * - $this->state[$stateKey] mirrors the ListWatch cache and is updated before $callback is invoked
+     * - if the watch loses its position (410 Gone, failure response) the resources are re-listed and the differences
+     *   are delivered to $callback as events, so deletions which happened in the meantime are not missed
+     *
+     * @param $stateKey
+     * @param $endpoint list endpoint, ie: /api/v1/nodes
+     * @param array $params ie: labelSelector, fieldSelector
+     * @param \Closure $callback function ($event, $listWatch), $event['oldObject'] is set for MODIFIED / DELETED
+     * @throws \Exception
+     */
+    protected function listAndWatch($stateKey, $endpoint, $params, \Closure $callback)
+    {
+        $listWatch = $this->getController()->getKubernetesClient()->createListWatch($endpoint, $params, function ($event, $listWatch) use ($stateKey, $callback) {
+            $this->state[$stateKey] = $listWatch->getItems();
+            $callback($event, $listWatch);
+        });
+        $listWatch->setResyncCallback(function ($summary, $listWatch) use ($stateKey, $endpoint) {
+            $this->log("resynced {$stateKey} from {$endpoint}: {$summary['added']} added, {$summary['modified']} modified, {$summary['deleted']} deleted");
+        });
+
+        $this->state[$stateKey] = $listWatch->list();
+        $this->addWatch($listWatch->getWatch());
+    }
+
+    /**
      * Watch callback helper
      *
      * @param $stateKey
+     * @param array $options
      * @return \Closure
      */
     private function getNodeWatchCallback($stateKey, $options = [])
     {
-        return function ($event, $watch) use ($stateKey, $options) {
+        return function ($event, $listWatch) use ($stateKey, $options) {
             if (isset($options['log']) && $options['log']) {
                 $this->logEvent($event);
             }
@@ -31,45 +61,19 @@ trait CommonTrait
                 $trigger = false;
             }
 
-            $key = $stateKey;
-            $items = &$this->state[$key];
-
-            $item = $event['object'];
-            unset($item['kind']);
-            unset($item['apiVersion']);
-
             switch ($event['type']) {
-                // NOTE: sometimes ADDED events are triggered erroneously
                 case 'ADDED':
-                case 'MODIFIED':
-                    $result = KubernetesUtils::findListItem($items, $item['metadata']['name']);
-                    $itemKey = $result['key'];
-                    $oldNode = $result['item'];
-
-                    KubernetesUtils::putListItem($items, $item);
-
-                    if ($itemKey === null) {
-                        if ($trigger) {
-                            $this->delayedAction();
-                        }
-                    } else {
-                        $nodeIp = KubernetesUtils::getNodeIp($item);
-                        $oldNodeIp = KubernetesUtils::getNodeIp($oldNode);
-
-                        if ($oldNodeIp != $nodeIp) {
-                            $this->log("NodeIP Address Changed - NewIp: {$nodeIp}, OldIP: {$oldNodeIp}");
-                            if ($trigger) {
-                                $this->delayedAction();
-                            }
-                        }
+                case 'DELETED':
+                    if ($trigger) {
+                        $this->delayedAction();
                     }
                     break;
-                case 'DELETED':
-                    $result = KubernetesUtils::findListItem($items, $item['metadata']['name']);
-                    $itemKey = $result['key'];
-                    if ($itemKey !== null) {
-                        unset($items[$itemKey]);
-                        $items = array_values($items);
+                case 'MODIFIED':
+                    $nodeIp = KubernetesUtils::getNodeIp($event['object']);
+                    $oldNodeIp = KubernetesUtils::getNodeIp($event['oldObject']);
+
+                    if ($oldNodeIp != $nodeIp) {
+                        $this->log("NodeIP Address Changed - NewIp: {$nodeIp}, OldIP: {$oldNodeIp}");
                         if ($trigger) {
                             $this->delayedAction();
                         }
@@ -99,45 +103,24 @@ trait CommonTrait
                 $trigger = false;
             }
 
-            $key = $stateKey;
-            $items = &$this->state[$key];
-            $oldItem = null;
-
-            $item = $event['object'];
-            unset($item['kind']);
-            unset($item['apiVersion']);
-
-            switch ($event['type']) {
-                case 'ADDED':
-                case 'MODIFIED':
-                    $result = KubernetesUtils::findListItem($items, $item['metadata']['name']);
-                    $itemKey = $result['key'];
-                    $oldItem = $result['item'];
-                    KubernetesUtils::putListItem($items, $item);
-
-                    break;
-                case 'DELETED':
-                    $result = KubernetesUtils::findListItem($items, $item['metadata']['name'], $item['metadata']['namespace']);
-                    $itemKey = $result['key'];
-                    if ($itemKey !== null) {
-                        unset($items[$itemKey]);
-                        $items = array_values($items);
-                    }
-                    break;
+            if (!$trigger) {
+                return;
             }
 
-            if ($trigger) {
-                $shouldTriggerFromWatchUpdate = true;
-                /**
-                 * NOTE: usage of $stateKey and $options here allows 'outside' user to set arbitrary data that
-                 * can be used for correlation purposes etc
-                 */
-                if (method_exists($this, 'shouldTriggerFromWatchUpdate')) {
-                    $shouldTriggerFromWatchUpdate = $this->shouldTriggerFromWatchUpdate($event, $oldItem, $item, $stateKey, $options);
-                }
-                if ($shouldTriggerFromWatchUpdate) {
-                    $this->delayedAction();
-                }
+            $item = $event['object'];
+            // NOTE: null for ADDED and DELETED
+            $oldItem = ($event['type'] == 'MODIFIED') ? ($event['oldObject'] ?? null) : null;
+
+            $shouldTriggerFromWatchUpdate = true;
+            /**
+             * NOTE: usage of $stateKey and $options here allows 'outside' user to set arbitrary data that
+             * can be used for correlation purposes etc
+             */
+            if (method_exists($this, 'shouldTriggerFromWatchUpdate')) {
+                $shouldTriggerFromWatchUpdate = $this->shouldTriggerFromWatchUpdate($event, $oldItem, $item, $stateKey, $options);
+            }
+            if ($shouldTriggerFromWatchUpdate) {
+                $this->delayedAction();
             }
         };
     }

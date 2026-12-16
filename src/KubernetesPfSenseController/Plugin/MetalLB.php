@@ -23,27 +23,16 @@ class MetalLB extends PfSenseAbstract
      */
     public function init()
     {
-        $controller = $this->getController();
         $pluginConfig = $this->getConfig();
         $nodeLabelSelector = $pluginConfig['nodeLabelSelector'] ?? null;
         $nodeFieldSelector = $pluginConfig['nodeFieldSelector'] ?? null;
 
-        // initial load of nodes
+        // initial load of nodes and watch for changes
         $params = [
             'labelSelector' => $nodeLabelSelector,
             'fieldSelector' => $nodeFieldSelector,
         ];
-        $nodes = $controller->getKubernetesClient()->createList('/api/v1/nodes', $params)->get();
-        $this->state['nodes'] = $nodes['items'];
-
-        // watch for node changes
-        $params = [
-            'labelSelector' => $nodeLabelSelector,
-            'fieldSelector' => $nodeFieldSelector,
-            'resourceVersion' => $nodes['metadata']['resourceVersion'],
-        ];
-        $watch = $controller->getKubernetesClient()->createWatch('/api/v1/watch/nodes', $params, $this->getNodeWatchCallback('nodes'));
-        $this->addWatch($watch);
+        $this->listAndWatch('nodes', '/api/v1/nodes', $params, $this->getNodeWatchCallback('nodes'));
         $this->delayedAction();
     }
 

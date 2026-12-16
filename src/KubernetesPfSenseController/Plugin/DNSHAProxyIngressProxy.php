@@ -37,34 +37,22 @@ class DNSHAProxyIngressProxy extends PfSenseAbstract
         $kubernetesMajorMinor = $controller->getKubernetesVersionMajorMinor();
         if (\Composer\Semver\Comparator::greaterThanOrEqualTo($kubernetesMajorMinor, '1.19')) {
             $ingressResourcePath = '/apis/networking.k8s.io/v1/ingresses';
-            $ingressResourceWatchPath = '/apis/networking.k8s.io/v1/watch/ingresses';
         } elseif (\Composer\Semver\Comparator::greaterThanOrEqualTo($kubernetesMajorMinor, '1.14')) {
             $ingressResourcePath = '/apis/networking.k8s.io/v1beta1/ingresses';
-            $ingressResourceWatchPath = '/apis/networking.k8s.io/v1beta1/watch/ingresses';
         } else {
             $ingressResourcePath = '/apis/extensions/v1beta1/ingresses';
-            $ingressResourceWatchPath = '/apis/extensions/v1beta1/watch/ingresses';
         }
 
         $storeNamespace = $controller->getStoreNamespace();
         $storeName = $controller->getStoreName();
         $configMapResourceWatchPath = "/api/v1/watch/namespaces/{$storeNamespace}/configmaps/{$storeName}";
 
-        // initial load of ingresses
-        $params = [];
-        $ingresses = $controller->getKubernetesClient()->createList($ingressResourcePath, $params)->get();
-        $this->state['ingresses'] = $ingresses['items'];
-
-        // watch for ingress changes
-        $params = [
-            'resourceVersion' => $ingresses['metadata']['resourceVersion'],
-        ];
+        // initial load of ingresses and watch for changes
         $options = [
             'trigger' => false,
             'log' => true
         ];
-        $watch = $controller->getKubernetesClient()->createWatch($ingressResourceWatchPath, $params, $this->getWatchCallback('ingresses', $options));
-        $this->addWatch($watch);
+        $this->listAndWatch('ingresses', $ingressResourcePath, [], $this->getWatchCallback('ingresses', $options));
 
         $this->state['controller_store'] = [];
         $options = [

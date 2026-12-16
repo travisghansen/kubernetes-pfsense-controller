@@ -11,17 +11,18 @@
         }
     ],
     "require": {
-        "php": ">=7.3.0",
+        "php": ">=8.3.0",
         "ext-yaml": "*",
         "ext-pcntl": "*",
         "ext-json": "*",
         "ext-bz2": "*",
         "ext-bcmath": "*",
-        "travisghansen/kubernetes-controller-php": "0.1.*",
-        "travisghansen/kubernetes-client-php": "0.3.*",
-        "vlucas/phpdotenv": "^2.5",
-        "composer/semver": "^3.2",
-        "laminas/laminas-xmlrpc": "^2.10"
+        "travisghansen/kubernetes-controller-php": "^0.1.17",
+        "travisghansen/kubernetes-client-php": "^0.5.4",
+        "vlucas/phpdotenv": "^5.6",
+        "composer/semver": "^3.4",
+        "laminas/laminas-xmlrpc": "^3.2",
+        "guzzlehttp/guzzle": "^7.9"
     },
     "autoload": {
         "psr-0": {"KubernetesPfSenseController\\": "src/"}
@@ -56,6 +57,11 @@
             ],
             "include-dev": false,
             "skip-shebang" : false
+        }
+    },
+    "config": {
+        "platform": {
+            "php": "8.3.0"
         }
     }
 }

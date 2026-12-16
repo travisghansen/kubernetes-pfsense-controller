@@ -76,8 +76,11 @@ EOT;
         try {
             $code = <<<'EOT'
 require_once("/usr/local/pkg/frr.inc");
-frr_generate_config_bgp();
-restart_service_if_running("FRR bgpd");
+// NOTE: use the same entry point as the GUI uses on save
+// frr_generate_config_bgp() alone does not write anything to disk with the integrated config (frr.conf)
+// so restarting bgpd only reloaded the stale config
+// frr_generate_config() writes the config and applies it (frr-reload, or restart when required)
+frr_generate_config();
 
 $messages = null;
 $ok = true;

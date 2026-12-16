@@ -30,7 +30,7 @@ class PfSenseConfigBlock
     /**
      * xmlrpc client instance
      *
-     * @var \Zend\XmlRpc\Client
+     * @var \KubernetesPfSenseController\XmlRpc\Client
      */
     private $client;
 

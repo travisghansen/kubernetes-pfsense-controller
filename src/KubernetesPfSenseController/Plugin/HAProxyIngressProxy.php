@@ -66,31 +66,18 @@ class HAProxyIngressProxy extends PfSenseAbstract
         $kubernetesMajorMinor = $controller->getKubernetesVersionMajorMinor();
         if (\Composer\Semver\Comparator::greaterThanOrEqualTo($kubernetesMajorMinor, '1.19')) {
             $ingressResourcePath = '/apis/networking.k8s.io/v1/ingresses';
-            $ingressResourceWatchPath = '/apis/networking.k8s.io/v1/watch/ingresses';
         } elseif (\Composer\Semver\Comparator::greaterThanOrEqualTo($kubernetesMajorMinor, '1.14')) {
             $ingressResourcePath = '/apis/networking.k8s.io/v1beta1/ingresses';
-            $ingressResourceWatchPath = '/apis/networking.k8s.io/v1beta1/watch/ingresses';
         } else {
             $ingressResourcePath = '/apis/extensions/v1beta1/ingresses';
-            $ingressResourceWatchPath = '/apis/extensions/v1beta1/watch/ingresses';
         }
 
-        // initial load of ingresses
+        // initial load of ingresses and watch for changes
         $params = [
             'labelSelector' => $ingressLabelSelector,
             'fieldSelector' => $ingressFieldSelector,
         ];
-        $ingresses = $controller->getKubernetesClient()->createList($ingressResourcePath, $params)->get();
-        $this->state['ingresses'] = $ingresses['items'];
-
-        // watch for ingress changes
-        $params = [
-            'labelSelector' => $ingressLabelSelector,
-            'fieldSelector' => $ingressFieldSelector,
-            'resourceVersion' => $ingresses['metadata']['resourceVersion'],
-        ];
-        $watch = $controller->getKubernetesClient()->createWatch($ingressResourceWatchPath, $params, $this->getWatchCallback('ingresses'));
-        $this->addWatch($watch);
+        $this->listAndWatch('ingresses', $ingressResourcePath, $params, $this->getWatchCallback('ingresses'));
 
         $this->delayedAction();
     }
@@ -245,18 +232,18 @@ class HAProxyIngressProxy extends PfSenseAbstract
                 $frontend['primary_frontend'] = $primaryFrontendName;
 
                 // acls
-                if (!is_array($frontend['ha_acls'])) {
+                if (!is_array($frontend['ha_acls'] ?? null)) {
                     $frontend['ha_acls'] = ['item' => []];
                 }
-                if (!is_array(($frontend['ha_acls']['item']))) {
+                if (!is_array($frontend['ha_acls']['item'] ?? null)) {
                     $frontend['ha_acls']['item'] = [];
                 }
 
                 // actions
-                if (!is_array($frontend['a_actionitems'])) {
+                if (!is_array($frontend['a_actionitems'] ?? null)) {
                     $frontend['a_actionitems'] = ['item' => []];
                 }
-                if (!is_array($frontend['a_actionitems']['item'])) {
+                if (!is_array($frontend['a_actionitems']['item'] ?? null)) {
                     $frontend['a_actionitems']['item'] = [];
                 }
 

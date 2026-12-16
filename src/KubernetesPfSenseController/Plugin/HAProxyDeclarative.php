@@ -25,41 +25,17 @@ class HAProxyDeclarative extends PfSenseAbstract
      */
     public function init()
     {
-        $controller = $this->getController();
+        // initial load of nodes and watch for changes
+        $this->listAndWatch('nodes', '/api/v1/nodes', [], $this->getNodeWatchCallback('nodes'));
 
-        // initial load of nodes
-        $nodes = $controller->getKubernetesClient()->createList('/api/v1/nodes')->get();
-        $this->state['nodes'] = $nodes['items'];
-
-        // watch for node changes
-        $params = [
-            'resourceVersion' => $nodes['metadata']['resourceVersion'],
-        ];
-        $watch = $controller->getKubernetesClient()->createWatch('/api/v1/watch/nodes', $params, $this->getNodeWatchCallback('nodes'));
-        $this->addWatch($watch);
-
-        // initial load of configmaps
+        // initial load of configmaps and watch for changes
         $params = [
             'labelSelector' => 'pfsense.org/type=declarative',
         ];
-        $configmaps = $controller->getKubernetesClient()->createList('/api/v1/configmaps', $params)->get();
-        $this->state['configmaps'] = $configmaps['items'];
+        $this->listAndWatch('configmaps', '/api/v1/configmaps', $params, $this->getWatchCallback('configmaps'));
 
-        // watch for configmap changes
-        $params = [
-            'labelSelector' => 'pfsense.org/type=declarative',
-            'resourceVersion' => $configmaps['metadata']['resourceVersion'],
-        ];
-        $watch = $controller->getKubernetesClient()->createWatch('/api/v1/watch/configmaps', $params, $this->getWatchCallback('configmaps'));
-        $this->addWatch($watch);
-
-        // watch for service changes
-        $services = $controller->getKubernetesClient()->createList('/api/v1/services')->get();
-        $this->state['services'] = $services['items'];
-
-        $params = [];
-        $watch = $controller->getKubernetesClient()->createWatch('/api/v1/watch/services', $params, $this->getWatchCallback('services'));
-        $this->addWatch($watch);
+        // initial load of services and watch for changes
+        $this->listAndWatch('services', '/api/v1/services', [], $this->getWatchCallback('services'));
 
         $this->delayedAction();
     }
